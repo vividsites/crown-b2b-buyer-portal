@@ -8,6 +8,7 @@ const buildValuesWith = builder<RegistrationFormValues>(() => {
 
   return {
     existingCustomer: false,
+    salesRepName: '',
     companyName: faker.company.name(),
     firstName: faker.person.firstName(),
     lastName: faker.person.lastName(),
@@ -18,14 +19,12 @@ const buildValuesWith = builder<RegistrationFormValues>(() => {
     bAddress1: faker.location.streetAddress(),
     bAddress2: '',
     bCity: faker.location.city(),
-    bCountry: 'US',
     bState: 'IL',
     bZip: faker.string.numeric(5),
     sameAsBilling: true,
     sAddress1: '',
     sAddress2: '',
     sCity: '',
-    sCountry: 'US',
     sState: '',
     sZip: '',
     privacyAcknowledged: true,
@@ -66,14 +65,34 @@ describe('registrationSchema', () => {
       sameAsBilling: false,
       sAddress1: faker.location.streetAddress(),
       sCity: faker.location.city(),
-      sState: 'ON',
-      sCountry: 'CA',
-      sZip: 'K1A 0B1',
+      sState: 'TX',
+      sZip: '78701',
       [field]: '',
     });
 
     expect(issuesFor(values)[field]).toBe(`crownRegistration.error.required.${field}`);
   });
+
+  it.each(['companyName', 'firstName', 'lastName'] as const)(
+    'requires at least one letter in %s',
+    (field) => {
+      expect(issuesFor(buildValuesWith({ [field]: '12345' }))).toEqual({
+        [field]: `crownRegistration.error.${field}Invalid`,
+      });
+      expect(issuesFor(buildValuesWith({ [field]: '- . 42' }))[field]).toBe(
+        `crownRegistration.error.${field}Invalid`,
+      );
+    },
+  );
+
+  it.each(['3M', 'A', "O'Brien-2", 'José', '山田'])(
+    'accepts a name containing a letter: %s',
+    (value) => {
+      expect(
+        issuesFor(buildValuesWith({ companyName: value, firstName: value, lastName: value })),
+      ).toEqual({});
+    },
+  );
 
   it('treats a whitespace-only value as blank', () => {
     expect(issuesFor(buildValuesWith({ companyName: '   ' }))).toEqual({
@@ -84,12 +103,9 @@ describe('registrationSchema', () => {
   it.each([
     ['not-an-email', 'crownRegistration.error.emailInvalid'],
     ['jane@acme.c', 'crownRegistration.error.emailInvalid'],
-    ['jane@gmail.com', 'crownRegistration.error.emailCompany'],
-    ['jane@yahoo.com', 'crownRegistration.error.emailCompany'],
-    ['jane@hotmail.com', 'crownRegistration.error.emailCompany'],
-    ['jane@outlook.com', 'crownRegistration.error.emailCompany'],
-    ['jane@aol.com', 'crownRegistration.error.emailCompany'],
-    ['JANE@GMAIL.COM', 'crownRegistration.error.emailCompany'],
+    ['jane@gmail.com', undefined],
+    ['jane@yahoo.com', undefined],
+    ['JANE@GMAIL.COM', undefined],
     ['jane@acmefoods.com', undefined],
   ])('validates email %s', (email, expected) => {
     expect(issuesFor(buildValuesWith({ email })).email).toBe(expected);
@@ -130,16 +146,81 @@ describe('registrationSchema', () => {
     ['62701', undefined],
     ['62701-1234', undefined],
   ])('validates US ZIP %s', (bZip, expected) => {
-    expect(issuesFor(buildValuesWith({ bCountry: 'US', bZip })).bZip).toBe(expected);
+    expect(issuesFor(buildValuesWith({ bZip })).bZip).toBe(expected);
   });
 
-  it.each([
-    ['12345', 'crownRegistration.error.postalCA'],
-    ['K1A 0B1', undefined],
-    ['k1a0b1', undefined],
-    ['K1A-0B1', undefined],
-  ])('validates CA postal code %s', (bZip, expected) => {
-    expect(issuesFor(buildValuesWith({ bCountry: 'CA', bState: 'ON', bZip })).bZip).toBe(expected);
+  describe('length limits', () => {
+    const shippingValues = {
+      sameAsBilling: false,
+      sAddress1: faker.location.streetAddress(),
+      sCity: faker.location.city(),
+      sState: 'TX',
+      sZip: '78701',
+    };
+
+    it.each([
+      ['companyName', 200],
+      ['firstName', 100],
+      ['lastName', 100],
+      ['phone', 100],
+      ['bAddress1', 200],
+      ['bAddress2', 200],
+      ['bCity', 100],
+      ['sAddress1', 200],
+      ['sAddress2', 200],
+      ['sCity', 100],
+    ] as const)('accepts %s at exactly %i characters', (field, limit) => {
+      const value = field === 'phone' ? '5'.repeat(limit) : 'a'.repeat(limit);
+
+      expect(issuesFor(buildValuesWith({ ...shippingValues, [field]: value }))).toEqual({});
+    });
+
+    it('accepts an email at exactly 100 characters', () => {
+      const email = `${'a'.repeat(100 - '@acme.com'.length)}@acme.com`;
+
+      expect(email).toHaveLength(100);
+      expect(issuesFor(buildValuesWith({ email }))).toEqual({});
+    });
+
+    it.each([
+      ['companyName', 200],
+      ['firstName', 100],
+      ['lastName', 100],
+      ['phone', 100],
+      ['bAddress1', 200],
+      ['bAddress2', 200],
+      ['bCity', 100],
+      ['sAddress1', 200],
+      ['sAddress2', 200],
+      ['sCity', 100],
+    ] as const)('rejects %s over %i characters', (field, limit) => {
+      const value = field === 'phone' ? '5'.repeat(limit + 1) : 'a'.repeat(limit + 1);
+
+      expect(issuesFor(buildValuesWith({ ...shippingValues, [field]: value }))).toEqual({
+        [field]: `crownRegistration.error.maxLength.${limit}`,
+      });
+    });
+
+    it('rejects an email over 100 characters', () => {
+      const email = `${'a'.repeat(101 - '@acme.com'.length)}@acme.com`;
+
+      expect(issuesFor(buildValuesWith({ email })).email).toBe(
+        'crownRegistration.error.maxLength.100',
+      );
+    });
+
+    it('reports the length error first when an over-long value is also invalid', () => {
+      const result = registrationSchema.safeParse(buildValuesWith({ firstName: '1'.repeat(101) }));
+      const firstNameIssues = result.error?.issues.filter((issue) => issue.path[0] === 'firstName');
+
+      expect(firstNameIssues?.[0]?.message).toBe('crownRegistration.error.maxLength.100');
+    });
+
+    it('does not limit the sales rep name', () => {
+      expect(
+        issuesFor(buildValuesWith({ existingCustomer: true, salesRepName: 'a'.repeat(500) })),
+      ).toEqual({});
+    });
   });
 
   it('ignores shipping fields when shipping is the same as billing', () => {
@@ -148,17 +229,16 @@ describe('registrationSchema', () => {
     expect(issuesFor(values)).toEqual({});
   });
 
-  it("validates shipping fields with the shipping country's rules when shipping differs", () => {
+  it('validates the shipping ZIP when shipping differs', () => {
     const values = buildValuesWith({
       sameAsBilling: false,
       sAddress1: faker.location.streetAddress(),
       sCity: faker.location.city(),
-      sState: 'ON',
-      sCountry: 'CA',
-      sZip: '12345',
+      sState: 'TX',
+      sZip: 'K1A 0B1',
     });
 
-    expect(issuesFor(values)).toEqual({ sZip: 'crownRegistration.error.postalCA' });
+    expect(issuesFor(values)).toEqual({ sZip: 'crownRegistration.error.zipUS' });
   });
 
   it('requires privacy acknowledgement', () => {
