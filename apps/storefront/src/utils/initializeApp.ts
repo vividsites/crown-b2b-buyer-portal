@@ -112,14 +112,20 @@ export const initializeApp = async ({
     const nativeLinkInterceptionEnabled =
       store.getState().global.featureFlags['B2B-4912.buyer_portal_native_link_interception'] ??
       false;
-    const shouldOpenAllowedPage = nativeLinkInterceptionEnabled
-      ? shouldOpenAllowedPageOnInit({
-          pathname,
-          hash: window.location.hash,
-          customerId: resolvedCustomerId,
-        })
-      : !pathname.includes('checkout') && !(!!resolvedCustomerId && !window.location.hash);
     const isAccountPageWithoutHash = pathname.includes('account.php') && !window.location.hash;
+    // Crown: always take over a direct account.php load, even with the native link
+    // interception flag off. Upstream (B2B-5366) evaluates the guard with the freshly
+    // resolved customer id, which blocks logged-in users on account.php. The old
+    // closure-based guard let them through. Remove if the flag is enabled for our stores.
+    const shouldOpenAllowedPage =
+      isAccountPageWithoutHash ||
+      (nativeLinkInterceptionEnabled
+        ? shouldOpenAllowedPageOnInit({
+            pathname,
+            hash: window.location.hash,
+            customerId: resolvedCustomerId,
+          })
+        : !pathname.includes('checkout') && !(!!resolvedCustomerId && !window.location.hash));
 
     const initNavigation = resolveInitNavigation({
       companyLoginFlag,

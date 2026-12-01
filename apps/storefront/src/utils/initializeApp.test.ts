@@ -166,6 +166,63 @@ describe('initializeApp', () => {
     );
   });
 
+  describe('direct account.php load with the native link interception flag off', () => {
+    const loggedInState = () =>
+      vi.spyOn(store, 'getState').mockReturnValue({
+        company: {
+          customer: { id: 123, role: CustomerRole.SENIOR_BUYER, userType: UserTypes.MULTIPLE_B2C },
+          companyInfo: { status: CompanyStatus.APPROVED },
+        },
+        global: { featureFlags: { 'B2B-4912.buyer_portal_native_link_interception': false } },
+      } as unknown as ReturnType<typeof store.getState>);
+
+    const setHash = (hash: string) =>
+      Object.defineProperty(window, 'location', {
+        value: { ...window.location, hash },
+        writable: true,
+      });
+
+    beforeEach(() => {
+      vi.mocked(getCurrentCustomerInfo).mockResolvedValue({
+        role: CustomerRole.SENIOR_BUYER,
+        userType: UserTypes.MULTIPLE_B2C,
+      } as never);
+      loggedInState();
+      setHash('');
+    });
+
+    it('opens the portal for a logged-in user', async () => {
+      await initializeApp({
+        ...baseParams(),
+        customerId: '',
+        pathname: '/account.php',
+        search: '?action=order_status',
+      });
+
+      expect(resolveInitNavigation).toHaveBeenCalledWith(
+        expect.objectContaining({ shouldOpenAllowedPage: true, isAccountPageWithoutHash: true }),
+      );
+    });
+
+    it('leaves the portal closed when the URL already has a hash route', async () => {
+      setHash('#/orders');
+
+      await initializeApp({ ...baseParams(), customerId: '', pathname: '/account.php' });
+
+      expect(resolveInitNavigation).toHaveBeenCalledWith(
+        expect.objectContaining({ isAccountPageWithoutHash: false }),
+      );
+    });
+
+    it('still does not open the portal for other native pages', async () => {
+      await initializeApp({ ...baseParams(), customerId: '', pathname: '/cart.php' });
+
+      expect(resolveInitNavigation).toHaveBeenCalledWith(
+        expect.objectContaining({ shouldOpenAllowedPage: false }),
+      );
+    });
+  });
+
   it('does not resolve customer identity when a customerId is already present', async () => {
     const result = await initializeApp({ ...baseParams(), customerId: 123 });
 
