@@ -6,7 +6,6 @@ import { crownColors, crownFonts, crownMedia } from './tokens';
 // Page shell
 
 export const PageRoot = styled.div`
-  background: ${crownColors.pageGround};
   padding: 32px 24px 64px;
   color: ${crownColors.navy};
   font-family: ${crownFonts.body};
