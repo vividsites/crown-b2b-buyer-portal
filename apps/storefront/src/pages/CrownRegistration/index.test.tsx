@@ -268,10 +268,18 @@ describe('CrownRegistration page', () => {
 
     await user.type(phone, '12345');
     await user.tab();
-    expect(await screen.findByText('Enter a 10-digit phone number')).toBeVisible();
+    expect(
+      await screen.findByText('Enter a U.S. phone number with an area code (10 digits)'),
+    ).toBeVisible();
 
     await user.type(phone, '67890');
-    expect(screen.queryByText('Enter a 10-digit phone number')).toBeNull();
+    expect(screen.queryByText('Enter a U.S. phone number with an area code (10 digits)')).toBeNull();
+
+    await user.type(phone, '1');
+    await user.tab();
+    expect(
+      await screen.findByText('Enter a U.S. phone number with an area code (10 digits)'),
+    ).toBeVisible();
   });
 
   it('summarises at most three errors on an invalid submit and focuses the first field', async () => {

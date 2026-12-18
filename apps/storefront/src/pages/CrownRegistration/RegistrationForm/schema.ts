@@ -30,7 +30,9 @@ const baseSchema = z.object({
   email: limitedString(EMAIL_MAXLEN),
   password: z.string(),
   confirmPassword: z.string(),
-  phone: limitedString(PHONE_MAXLEN),
+  // Digit-count is checked below so a too-long international number shows the
+  // U.S. phone warning instead of the generic 100-character limit.
+  phone: z.string(),
   bAddress1: limitedString(ADDRESS_MAXLEN),
   bAddress2: limitedString(ADDRESS_MAXLEN),
   bCity: limitedString(CITY_MAXLEN),
@@ -95,8 +97,13 @@ export const registrationSchema = baseSchema.superRefine((values, ctx) => {
   }
 
   if (requireField('phone', values.phone)) {
-    if (values.phone.replace(/\D/g, '').length < 10) {
+    // U.S. numbers only: exactly 10 digits (area code + number). Formatting
+    // characters are ignored, so a country code such as +44 fails this check.
+    const digits = values.phone.replace(/\D/g, '');
+    if (digits.length !== 10) {
       fail('phone', 'phoneInvalid');
+    } else if (values.phone.length > PHONE_MAXLEN) {
+      fail('phone', 'maxLength.100');
     }
   }
 
