@@ -113,7 +113,12 @@ describe('registrationSchema', () => {
 
   it.each([
     ['555-0100', 'crownRegistration.error.phoneInvalid'],
+    ['+44 20 7946 0958', 'crownRegistration.error.phoneInvalid'],
+    ['+442079460958', 'crownRegistration.error.phoneInvalid'],
+    ['+1 (312) 555-0100', 'crownRegistration.error.phoneInvalid'],
     ['(555) 555-0100', undefined],
+    ['312-555-0100', undefined],
+    ['3125550100', undefined],
   ])('validates phone %s', (phone, expected) => {
     expect(issuesFor(buildValuesWith({ phone })).phone).toBe(expected);
   });
@@ -162,7 +167,6 @@ describe('registrationSchema', () => {
       ['companyName', 200],
       ['firstName', 100],
       ['lastName', 100],
-      ['phone', 100],
       ['bAddress1', 200],
       ['bAddress2', 200],
       ['bCity', 100],
@@ -170,7 +174,7 @@ describe('registrationSchema', () => {
       ['sAddress2', 200],
       ['sCity', 100],
     ] as const)('accepts %s at exactly %i characters', (field, limit) => {
-      const value = field === 'phone' ? '5'.repeat(limit) : 'a'.repeat(limit);
+      const value = 'a'.repeat(limit);
 
       expect(issuesFor(buildValuesWith({ ...shippingValues, [field]: value }))).toEqual({});
     });
@@ -186,7 +190,6 @@ describe('registrationSchema', () => {
       ['companyName', 200],
       ['firstName', 100],
       ['lastName', 100],
-      ['phone', 100],
       ['bAddress1', 200],
       ['bAddress2', 200],
       ['bCity', 100],
@@ -194,11 +197,23 @@ describe('registrationSchema', () => {
       ['sAddress2', 200],
       ['sCity', 100],
     ] as const)('rejects %s over %i characters', (field, limit) => {
-      const value = field === 'phone' ? '5'.repeat(limit + 1) : 'a'.repeat(limit + 1);
+      const value = 'a'.repeat(limit + 1);
 
       expect(issuesFor(buildValuesWith({ ...shippingValues, [field]: value }))).toEqual({
         [field]: `crownRegistration.error.maxLength.${limit}`,
       });
+    });
+
+    it('rejects a phone number over 100 characters that is not 10 digits', () => {
+      expect(issuesFor(buildValuesWith({ phone: '5'.repeat(101) })).phone).toBe(
+        'crownRegistration.error.phoneInvalid',
+      );
+    });
+
+    it('rejects a 10-digit phone number padded past 100 characters', () => {
+      expect(issuesFor(buildValuesWith({ phone: `${'5'.repeat(10)}${' '.repeat(91)}` })).phone).toBe(
+        'crownRegistration.error.maxLength.100',
+      );
     });
 
     it('rejects an email over 100 characters', () => {
